@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>كرة الأرض التفاعلية | Hand Neon Filter</title>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --primary: #00f5ff;
+      --secondary: #ff00aa;
+      --accent: #a855f7;
+      --bg-dark: #0a0a12;
+      --glass: rgba(15, 15, 25, 0.75);
+      --glow: 0 0 20px rgba(0, 245, 255, 0.6);
+      --neon-pink: #ff2d95;
+      --neon-blue: #00e5ff;
+      --neon-purple: #bf00ff;
+      --neon-green: #39ff14;
+      --neon-orange: #ff6b00;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-dark);
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      color: #fff;
+      touch-action: none;
+    }
+
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background: #000;
+    }
+
+    #camera-container {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+      background: #000;
+    }
+
+    #video {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+      z-index: 1;
+    }
+
+    #canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 2;
+      pointer-events: none;
+      transform: scaleX(-1);
+    }
+
+    #overlay-canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 3;
+      pointer-events: none;
+      transform: scaleX(-1);
+    }
+
+    #permission-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 100;
+      background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+      text-align: center;
+      transition: opacity 0.6s ease, visibility 0.6s;
+    }
+    #permission-overlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    #permission-overlay h1 {
+      font-size: clamp(1.6rem, 5vw, 2.4rem);
+      margin-bottom: 1rem;
+      background: linear-gradient(90deg, var(--neon-blue), var(--neon-pink));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      text-shadow: 0 0 30px rgba(0, 229, 255, 0.4);
+    }
+    #permission-overlay p {
+      font-size: 1.05rem;
+      opacity: 0.85;
+      max-width: 360px;
+      line-height: 1.6;
+      margin-bottom: 2rem;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--neon-blue), var(--neon-purple));
+      border: none;
+      color: #fff;
+      padding: 14px 36px;
+      font-size: 1.1rem;
+      font-weight: 600;
+      border-radius: 50px;
+      cursor: pointer;
+      box-shadow: 0 0 25px rgba(0, 229, 255, 0.5), 0 8px 20px rgba(0,0,0,0.3);
+      transition: transform 0.2s, box-shadow 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .btn-primary:active { transform: scale(0.96); }
+
+    #controls {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 50;
+      background: linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.7) 70%, transparent 100%);
+      padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    #controls.collapsed {
+      transform: translateY(calc(100% - 52px));
+    }
+    .controls-toggle {
+      align-self: center;
+      width: 48px;
+      height: 6px;
+      background: rgba(255,255,255,0.35);
+      border-radius: 3px;
+      margin-bottom: 4px;
+      cursor: pointer;
+    }
+    .controls-row {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .controls-row::-webkit-scrollbar { display: none; }
+    .ctrl-btn {
+      flex-shrink: 0;
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      border: 1.5px solid rgba(255,255,255,0.15);
+      background: var(--glass);
+      backdrop-filter: blur(12px);
+      color: #fff;
+      font-size: 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      position: relative;
+    }
+    .ctrl-btn:active { transform: scale(0.92); }
+    .ctrl-btn.active {
+      border-color: var(--neon-blue);
+      box-shadow: 0 0 15px rgba(0, 229, 255, 0.45);
+      background: rgba(0, 229, 255, 0.15);
+    }
+    .ctrl-btn.danger { border-color: rgba(255, 45, 149, 0.5); }
+    .ctrl-btn.danger:active { background: rgba(255, 45, 149, 0.25); }
+
+    .color-swatch {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 2.5px solid transparent;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.15s, border-color 0.15s;
+      box-shadow: 0 0 8px rgba(0,0,0,0.4);
+    }
+    .color-swatch.active {
+      border-color: #fff;
+      transform: scale(1.15);
+      box-shadow: 0 0 12px currentColor;
+    }
+    .slider-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 4px;
+      flex-shrink: 0;
+    }
+    .slider-group label { font-size: 0.75rem; opacity: 0.8; white-space: nowrap; }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 90px;
+      height: 6px;
+      border-radius: 3px;
+      background: rgba(255,255,255,0.2);
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--neon-blue);
+      box-shadow: 0 0 10px var(--neon-blue);
+      cursor: pointer;
+    }
+
+    #status-bar {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      z-index: 40;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+    }
+    .status-pill {
+      background: var(--glass);
+      backdrop-filter: blur(10px);
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      border: 1px solid rgba(255,255,255,0.1);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #39ff14;
+      box-shadow: 0 0 8px #39ff14;
+      animation: pulse 1.5s infinite;
+    }
+    .status-dot.off {
+      background: #ff3b5c;
+      box-shadow: 0 0 8px #ff3b5c;
+      animation: none;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    #gesture-hint {
+      position: absolute;
+      top: 60px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 35;
+      background: rgba(0,0,0,0.65);
+      backdrop-filter: blur(8px);
+      padding: 8px 18px;
+      border-radius: 20px;
+      font-size: 0.85rem;
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+      white-space: nowrap;
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+    #gesture-hint.visible { opacity: 1; }
+
+    #loading {
+      position: absolute;
+      inset: 0;
+      z-index: 90;
+      background: rgba(0,0,0,0.85);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      transition: opacity 0.4s;
+    }
+    #loading.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .spinner {
+      width: 48px;
+      height: 48px;
+      border: 3px solid rgba(255,255,255,0.15);
+      border-top-color: var(--neon-blue);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .shape-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      border: 1.5px solid rgba(255,255,255,0.2);
+      background: rgba(255,255,255,0.08);
+      color: #fff;
+      font-size: 1.1rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .shape-btn.active {
+      border-color: var(--neon-pink);
+      background: rgba(255, 45, 149, 0.2);
+      box-shadow: 0 0 12px rgba(255, 45, 149, 0.4);
+    }
+    #fps { font-variant-numeric: tabular-nums; opacity: 0.7; }
+
+    @media (min-width: 768px) {
+      #controls {
+        max-width: 520px;
+        left: 50%;
+        transform: translateX(-50%);
+        border-radius: 20px 20px 0 0;
+        bottom: 0;
+      }
+      #controls.collapsed {
+        transform: translateX(-50%) translateY(calc(100% - 52px));
+      }
+      .ctrl-btn { width: 52px; height: 52px; }
+    }
+    .hidden-ui { display: none !important; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div id="permission-overlay">
+    <h1>🌍 كرة الأرض التفاعلية</h1>
+    <p>حرّك يدك أمام الكاميرا<br>قبضة اليد ← تظهر الكرة<br>إصبعان ← تحكم بالحجم<br>خمسة أصابع ← انفجار نجمي!</p>
+    <button class="btn-primary" id="start-btn">📷 تشغيل الكاميرا</button>
+  </div>
+
+  <div id="loading" class="hidden">
+    <div class="spinner"></div>
+    <p>جاري تحميل النموذج...</p>
+  </div>
+
+  <div id="camera-container">
+    <video id="video" playsinline autoplay muted></video>
+    <canvas id="canvas"></canvas>
+    <canvas id="overlay-canvas"></canvas>
+  </div>
+
+  <div id="status-bar">
+    <div class="status-pill"><span class="status-dot off" id="status-dot"></span><span id="status-text">متوقف</span></div>
+    <div class="status-pill"><span id="fps">0 FPS</span></div>
+  </div>
+
+  <div id="gesture-hint">👋 حرّك يدك</div>
+
+  <div id="controls">
+    <div class="controls-toggle" id="toggle-controls"></div>
+    <div class="controls-row">
+      <button class="ctrl-btn" id="btn-start-stop">▶️</button>
+      <button class="ctrl-btn" id="btn-flip">🔄</button>
+      <button class="ctrl-btn danger" id="btn-clear">🗑️</button>
+      <button class="ctrl-btn" id="btn-fullscreen">⛶</button>
+      <button class="ctrl-btn active" id="btn-particles">✨</button>
+      <button class="ctrl-btn" id="btn-skeleton">🦴</button>
+    </div>
+    <div class="controls-row" id="color-row">
+      <div class="color-swatch active" data-color="#00e5ff" style="background:#00e5ff"></div>
+      <div class="color-swatch" data-color="#ff2d95" style="background:#ff2d95"></div>
+      <div class="color-swatch" data-color="#bf00ff" style="background:#bf00ff"></div>
+      <div class="color-swatch" data-color="#39ff14" style="background:#39ff14"></div>
+      <div class="color-swatch" data-color="#ff6b00" style="background:#ff6b00"></div>
+      <div class="color-swatch" data-color="#ffff00" style="background:#ffff00"></div>
+      <div class="color-swatch" data-color="#ffffff" style="background:#ffffff"></div>
+      <div class="color-swatch" data-color="#ff0000" style="background:#ff0000"></div>
+    </div>
+    <div class="controls-row">
+      <div class="slider-group"><label>سُمك</label><input type="range" id="brush-size" min="2" max="40" value="8" /></div>
+      <div class="slider-group"><label>كرة</label><input type="range" id="ball-size" min="30" max="200" value="90" /></div>
+      <button class="shape-btn active" data-shape="circle">●</button>
+      <button class="shape-btn" data-shape="star">★</button>
+      <button class="shape-btn" data-shape="hex">⬡</button>
+      <button class="shape-btn" data-shape="heart">♥</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ============================================================
+  //  EARTH BALL - Interactive hand-controlled globe with star explosion
+  // ============================================================
+
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  const overlayCanvas = document.getElementById('overlay-canvas');
+  const ctx = canvas.getContext('2d');
+  const octx = overlayCanvas.getContext('2d');
+  const permissionOverlay = document.getElementById('permission-overlay');
+  const loadingEl = document.getElementById('loading');
+  const startBtn = document.getElementById('start-btn');
+  const statusDot = document.getElementById('status-dot');
+  const statusText = document.getElementById('status-text');
+  const fpsEl = document.getElementById('fps');
+  const gestureHint = document.getElementById('gesture-hint');
+  const controls = document.getElementById('controls');
+  const toggleControls = document.getElementById('toggle-controls');
+
+  let hands = null, camera = null;
+  let isRunning = false, facingMode = 'user';
+  let currentColor = '#00e5ff';
+  let brushSize = 8;
+  let ballBaseSize = 90;
+  let currentShape = 'circle';
+  let showSkeleton = false;
+  let particlesEnabled = true;
+  let lastVideoTime = -1;
+  let fps = 0, frameCount = 0, lastFpsTime = performance.now();
+  let isDrawing = false, lastPoint = null;
+  let strokes = [], currentStroke = null;
+
+  // ========== EARTH BALL STATE ==========
+  const earthBall = {
+    x: 0, y: 0,
+    targetX: 0, targetY: 0,
+    size: 90,
+    targetSize: 90,
+    color: '#00e5ff',
+    visible: false,
+    pulse: 0,
+    rotation: 0,
+    // Explosion
+    isExploding: false,
+    explodeProgress: 0,
+    starParticles: []   // stars flying out
+  };
+
+  // Smoothing
+  let smoothedPalm = { x: 0, y: 0 };
+  const smoothFactor = 0.35;
+
+  // Particles system (trail)
+  let particles = [];
+  const MAX_PARTICLES = 150;
+
+  // Gesture
+  let currentGesture = 'none';
+  let gestureHintTimer = null;
+
+  // Hand landmark indices
+  const TIP = [4, 8, 12, 16, 20];
+  const PIP = [3, 6, 10, 14, 18];
+
+  // ---------- Helpers ----------
+  function resizeCanvases() {
+    const container = document.getElementById('camera-container');
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    overlayCanvas.width = w * dpr; overlayCanvas.height = h * dpr;
+    overlayCanvas.style.width = w + 'px'; overlayCanvas.style.height = h + 'px';
+    octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function dist(p1, p2) { return Math.hypot(p1.x - p2.x, p1.y - p2.y); }
+
+  function countRaisedFingers(lm) {
+    let count = 0;
+    for (let i = 1; i < 5; i++) {
+      if (lm[TIP[i]].y < lm[PIP[i]].y - 0.02) count++;
+    }
+    const thumbTip = lm[4], thumbIp = lm[3];
+    const handCenterX = (lm[5].x + lm[17].x) / 2;
+    if (Math.abs(thumbTip.x - handCenterX) > Math.abs(thumbIp.x - handCenterX) + 0.03) count++;
+    return count;
+  }
+
+  function getPalmCenter(lm) {
+    const idx = [0, 5, 9, 13, 17];
+    let x=0,y=0;
+    for (const i of idx) { x+=lm[i].x; y+=lm[i].y; }
+    return { x: x/idx.length, y: y/idx.length };
+  }
+
+  function getTwoFingerDistance(lm) {
+    return dist({x:lm[8].x, y:lm[8].y}, {x:lm[12].x, y:lm[12].y});
+  }
+
+  // ---------- Star Explosion ----------
+  function spawnStarExplosion(cx, cy, color, count = 80) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 2 + Math.random() * 10;
+      const size = 4 + Math.random() * 12;
+      const shape = Math.random() > 0.5 ? 'star' : 'circle';
+      earthBall.starParticles.push({
+        x: cx, y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 1,
+        life: 1,
+        decay: 0.008 + Math.random() * 0.015,
+        size: size,
+        color: color,
+        shape: shape,
+        rotation: Math.random() * 6
+      });
+    }
+  }
+
+  function updateStarExplosion() {
+    for (let i = earthBall.starParticles.length - 1; i >= 0; i--) {
+      const p = earthBall.starParticles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vx *= 0.97;
+      p.vy *= 0.97;
+      p.vy += 0.05; // slight gravity
+      p.life -= p.decay;
+      if (p.life <= 0) earthBall.starParticles.splice(i, 1);
+    }
+  }
+
+  function drawStar(ctx, cx, cy, outer, inner, rotation = 0) {
+    const spikes = 5;
+    let rot = -Math.PI/2 + rotation;
+    const step = Math.PI / spikes;
+    ctx.beginPath();
+    for (let i = 0; i < spikes; i++) {
+      ctx.lineTo(cx + Math.cos(rot) * outer, cy + Math.sin(rot) * outer);
+      rot += step;
+      ctx.lineTo(cx + Math.cos(rot) * inner, cy + Math.sin(rot) * inner);
+      rot += step;
+    }
+    ctx.closePath();
+  }
+
+  function drawStarParticles(ctx) {
+    for (const p of earthBall.starParticles) {
+      ctx.save();
+      ctx.globalAlpha = p.life * 0.9;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = p.color;
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rotation);
+      if (p.shape === 'star') {
+        drawStar(ctx, 0, 0, p.size * p.life, p.size * 0.5 * p.life, p.rotation);
+        ctx.fill();
+        // core glow
+        ctx.shadowBlur = 30;
+        ctx.fillStyle = '#fff';
+        ctx.globalAlpha = p.life * 0.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.size * 0.2 * p.life, 0, Math.PI*2);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(0, 0, p.size * p.life, 0, Math.PI*2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  // ---------- Earth Ball Drawing ----------
+  function drawEarthBall(ctx, x, y, size, color, rotation) {
+    if (size < 5) return;
+    const r = size / 2;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rotation);
+
+    // Glow
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 35;
+    // Main globe
+    const grad = ctx.createRadialGradient(-r*0.3, -r*0.3, 0, 0, 0, r);
+    grad.addColorStop(0, '#b3e5fc');
+    grad.addColorStop(0.2, '#4dd0e1');
+    grad.addColorStop(0.5, '#0288d1');
+    grad.addColorStop(0.8, '#01579b');
+    grad.addColorStop(1, '#0d47a1');
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI*2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Landmasses (blobs)
+    ctx.shadowBlur = 10;
+    ctx.globalAlpha = 0.4;
+    ctx.fillStyle = '#2e7d32';
+    // Simulate continents with random blobs
+    const blobs = [
+      [-0.3, -0.3, 0.25], [0.2, -0.2, 0.2], [-0.1, 0.1, 0.15],
+      [0.4, 0.1, 0.18], [-0.4, 0.3, 0.15], [0.1, 0.4, 0.12],
+      [-0.2, -0.5, 0.1], [0.5, -0.3, 0.12]
+    ];
+    for (const [bx, by, br] of blobs) {
+      ctx.beginPath();
+      ctx.arc(bx * r, by * r, br * r, 0, Math.PI*2);
+      ctx.fill();
+    }
+
+    // Clouds / atmosphere
+    ctx.globalAlpha = 0.15;
+    ctx.fillStyle = '#ffffff';
+    for (let i=0; i<6; i++) {
+      const angle = i/6 * Math.PI*2 + rotation*0.5;
+      const cx = Math.cos(angle) * r * 0.7;
+      const cy = Math.sin(angle) * r * 0.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r*0.15, 0, Math.PI*2);
+      ctx.fill();
+    }
+
+    // Shine highlight
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 0.25;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.ellipse(-r*0.25, -r*0.3, r*0.35, r*0.2, -0.3, 0, Math.PI*2);
+    ctx.fill();
+
+    // Outer ring (neon)
+    ctx.globalAlpha = 0.6;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 20;
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 4, 0, Math.PI*2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  // ---------- Core Drawing / Stroke ----------
+  function startStroke(x,y,color,size) {
+    currentStroke = { points:[{x,y}], color, size, timestamp:Date.now() };
+    isDrawing = true; lastPoint = {x,y};
+  }
+  function continueStroke(x,y) {
+    if (!currentStroke || !lastPoint) return;
+    const dx=x-lastPoint.x, dy=y-lastPoint.y;
+    const d=Math.hypot(dx,dy);
+    if (d<1.5) return;
+    const steps=Math.max(1, Math.floor(d/4));
+    for (let i=1; i<=steps; i++) {
+      const t=i/steps;
+      const px=lastPoint.x+dx*t, py=lastPoint.y+dy*t;
+      currentStroke.points.push({x:px,y:py});
+      // trail particles
+      if (particlesEnabled && Math.random()>0.6) {
+        particles.push({
+          x:px, y:py,
+          vx:(Math.random()-0.5)*0.8, vy:(Math.random()-0.5)*0.8,
+          life:0.8+Math.random()*0.3,
+          decay:0.01+Math.random()*0.02,
+          size:2+Math.random()*4,
+          color:currentStroke.color
+        });
+        if (particles.length>MAX_PARTICLES) particles.shift();
+      }
+    }
+    lastPoint = {x,y};
+  }
+  function endStroke() {
+    if (currentStroke && currentStroke.points.length>1) strokes.push(currentStroke);
+    currentStroke=null; isDrawing=false; lastPoint=null;
+  }
+  function clearDrawing() {
+    strokes=[]; currentStroke=null; isDrawing=false; lastPoint=null;
+    particles=[]; earthBall.starParticles=[]; earthBall.isExploding=false;
+  }
+
+  function drawNeonLine(ctx, points, color, size) {
+    if (points.length<2) return;
+    ctx.save();
+    ctx.lineCap='round'; ctx.lineJoin='round';
+    ctx.shadowColor=color;
+    // glow
+    ctx.lineWidth=size+10; ctx.globalAlpha=0.15; ctx.shadowBlur=25;
+    ctx.beginPath(); points.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y)); ctx.stroke();
+    ctx.lineWidth=size+4; ctx.globalAlpha=0.35; ctx.shadowBlur=15;
+    ctx.beginPath(); points.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y)); ctx.stroke();
+    ctx.lineWidth=size; ctx.globalAlpha=1; ctx.shadowBlur=8; ctx.strokeStyle=color;
+    ctx.beginPath(); points.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y)); ctx.stroke();
+    ctx.lineWidth=Math.max(1,size*0.35); ctx.strokeStyle='#fff'; ctx.globalAlpha=0.6; ctx.shadowBlur=0;
+    ctx.beginPath(); points.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y)); ctx.stroke();
+    ctx.restore();
+  }
+
+  function redrawAllStrokes(ctx) {
+    for (const s of strokes) drawNeonLine(ctx, s.points, s.color, s.size);
+    if (currentStroke) drawNeonLine(ctx, currentStroke.points, currentStroke.color, currentStroke.size);
+  }
+
+  // ---------- Update Ball with gesture ----------
+  function updateEarthBall(landmarks, width, height, fingerCount) {
+    const palm = getPalmCenter(landmarks);
+    const px = palm.x * width, py = palm.y * height;
+    smoothedPalm.x = lerp(smoothedPalm.x, px, smoothFactor);
+    smoothedPalm.y = lerp(smoothedPalm.y, py, smoothFactor);
+    earthBall.targetX = smoothedPalm.x;
+    earthBall.targetY = smoothedPalm.y;
+
+    // Fist (0 fingers) -> show ball
+    if (fingerCount === 0) {
+      earthBall.visible = true;
+      earthBall.targetSize = ballBaseSize;
+      earthBall.pulse += 0.05;
+      const pulseScale = 1 + Math.sin(earthBall.pulse) * 0.04;
+      earthBall.size = lerp(earthBall.size, earthBall.targetSize * pulseScale, 0.15);
+      earthBall.color = currentColor;
+      earthBall.rotation += 0.01;
+    }
+    // Two fingers (index + middle) -> control size while ball visible
+    else if (fingerCount === 2 && earthBall.visible) {
+      const d = getTwoFingerDistance(landmarks);
+      const mapped = Math.min(200, Math.max(30, d * width * 0.6));
+      earthBall.targetSize = mapped;
+      earthBall.size = lerp(earthBall.size, earthBall.targetSize, 0.2);
+      earthBall.rotation += 0.012;
+    }
+    // 5 fingers -> EXPLODE!
+    else if (fingerCount >= 5 && earthBall.visible && !earthBall.isExploding) {
+      // Trigger star explosion
+      earthBall.isExploding = true;
+      earthBall.explodeProgress = 0;
+      spawnStarExplosion(earthBall.x, earthBall.y, earthBall.color, 90);
+      // Also clear ball
+      earthBall.visible = false;
+      // hide ball after explosion
+    }
+    // If ball visible but not fist or 2-finger, keep it but maybe fade? we keep visible if visible.
+    else if (earthBall.visible && fingerCount !== 0 && fingerCount !== 2 && fingerCount < 5) {
+      // keep it visible, but maybe shrink a bit
+      earthBall.targetSize = ballBaseSize * 0.7;
+      earthBall.size = lerp(earthBall.size, earthBall.targetSize, 0.1);
+    }
+
+    // Smooth position
+    earthBall.x = lerp(earthBall.x, earthBall.targetX, 0.25);
+    earthBall.y = lerp(earthBall.y, earthBall.targetY, 0.25);
+
+    // Update star particles
+    if (earthBall.isExploding) {
+      updateStarExplosion();
+      if (earthBall.starParticles.length === 0) {
+        earthBall.isExploding = false;
+        earthBall.visible = false;
+      }
+    }
+  }
+
+  // ---------- Main Results ----------
+  function onResults(results) {
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+
+    octx.clearRect(0, 0, width, height);
+    ctx.clearRect(0, 0, width, height);
+    redrawAllStrokes(ctx);
+
+    if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+      if (isDrawing) endStroke();
+      // still draw star particles if any
+      if (earthBall.starParticles.length>0) {
+        drawStarParticles(octx);
+        updateStarExplosion();
+      }
+      updateGestureHint('none');
+      return;
+    }
+
+    const landmarks = results.multiHandLandmarks[0];
+    const fingerCount = countRaisedFingers(landmarks);
+
+    // Skeleton
+    if (showSkeleton && typeof drawConnectors !== 'undefined') {
+      octx.save();
+      drawConnectors(octx, landmarks, HAND_CONNECTIONS, { color:'rgba(0,245,255,0.4)', lineWidth:2 });
+      drawLandmarks(octx, landmarks, { color:'rgba(255,45,149,0.6)', lineWidth:1, radius:3 });
+      octx.restore();
+    }
+
+    const indexTip = landmarks[8];
+    const ix = indexTip.x * width, iy = indexTip.y * height;
+
+    // Gesture logic
+    if (fingerCount === 1) {
+      // Draw
+      updateGestureHint('✏️ رسم');
+      if (!isDrawing) startStroke(ix, iy, currentColor, brushSize);
+      else continueStroke(ix, iy);
+      // cursor
+      octx.save();
+      octx.strokeStyle=currentColor; octx.lineWidth=2; octx.shadowColor=currentColor; octx.shadowBlur=12;
+      octx.globalAlpha=0.8;
+      octx.beginPath(); octx.arc(ix, iy, brushSize/2+4, 0, Math.PI*2); octx.stroke();
+      octx.fillStyle='#fff'; octx.beginPath(); octx.arc(ix, iy, 3, 0, Math.PI*2); octx.fill();
+      octx.restore();
+    } else if (fingerCount === 2) {
+      if (isDrawing) endStroke();
+      updateGestureHint('📏 تحكم بالحجم');
+      // show line between fingers + preview circle
+      const midX = (landmarks[8].x + landmarks[12].x)/2 * width;
+      const midY = (landmarks[8].y + landmarks[12].y)/2 * height;
+      octx.save();
+      octx.strokeStyle=currentColor; octx.lineWidth=2; octx.setLineDash([4,4]);
+      octx.shadowColor=currentColor; octx.shadowBlur=10;
+      octx.beginPath(); octx.moveTo(landmarks[8].x*width, landmarks[8].y*height);
+      octx.lineTo(landmarks[12].x*width, landmarks[12].y*height); octx.stroke();
+      octx.setLineDash([]);
+      octx.beginPath(); octx.arc(midX, midY, brushSize/2, 0, Math.PI*2); octx.stroke();
+      octx.restore();
+    } else if (fingerCount >= 4) {
+      if (isDrawing) endStroke();
+      updateGestureHint('🌍 كرة الأرض');
+      // update earth ball only if not exploding
+      if (!earthBall.isExploding) {
+        updateEarthBall(landmarks, width, height, fingerCount);
+      }
+    } else if (fingerCount === 0) {
+      if (isDrawing) endStroke();
+      updateGestureHint('🤛 قبضة → كرة');
+      if (!earthBall.isExploding) {
+        updateEarthBall(landmarks, width, height, 0);
+      }
+    } else {
+      if (isDrawing) endStroke();
+      updateGestureHint('👋 حرّك يدك');
+    }
+
+    // Draw earth ball if visible and not exploding
+    if (earthBall.visible && !earthBall.isExploding) {
+      drawEarthBall(octx, earthBall.x, earthBall.y, earthBall.size, earthBall.color, earthBall.rotation);
+    }
+
+    // Draw star particles (explosion)
+    if (earthBall.starParticles.length > 0) {
+      drawStarParticles(octx);
+      updateStarExplosion();
+    }
+
+    // Trail particles
+    if (particlesEnabled) {
+      for (let i=particles.length-1; i>=0; i--) {
+        const p=particles[i];
+        p.x+=p.vx; p.y+=p.vy; p.life-=p.decay;
+        if (p.life<=0) { particles.splice(i,1); continue; }
+        octx.save();
+        octx.globalAlpha=p.life*0.7;
+        octx.fillStyle=p.color;
+        octx.shadowColor=p.color; octx.shadowBlur=10;
+        octx.beginPath(); octx.arc(p.x, p.y, p.size*p.life, 0, Math.PI*2); octx.fill();
+        octx.restore();
+      }
+    }
+
+    // FPS
+    frameCount++;
+    const now=performance.now();
+    if (now-lastFpsTime>=1000) { fps=frameCount; frameCount=0; lastFpsTime=now; fpsEl.textContent=fps+' FPS'; }
+  }
+
+  function updateGestureHint(msg) {
+    if (msg===currentGesture) return;
+    currentGesture=msg;
+    gestureHint.textContent=msg||'👋 حرّك يدك';
+    gestureHint.classList.add('visible');
+    clearTimeout(gestureHintTimer);
+    gestureHintTimer=setTimeout(()=>gestureHint.classList.remove('visible'), 2500);
+  }
+
+  // ---------- Camera Init ----------
+  async function initHands() {
+    hands = new Hands({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
+    hands.setOptions({ maxNumHands:1, modelComplexity:1, minDetectionConfidence:0.7, minTrackingConfidence:0.6 });
+    hands.onResults(onResults);
+  }
+
+  async function startCamera() {
+    loadingEl.classList.remove('hidden');
+    try {
+      if (camera) camera.stop();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode, width:{ideal:1280}, height:{ideal:720} },
+        audio: false
+      });
+      video.srcObject=stream; await video.play();
+      resizeCanvases();
+      camera = new Camera(video, {
+        onFrame: async () => { if (hands && isRunning) await hands.send({image:video}); },
+        width:1280, height:720
+      });
+      await camera.start();
+      isRunning=true;
+      statusDot.classList.remove('off'); statusText.textContent='يعمل';
+      document.getElementById('btn-start-stop').textContent='⏸️';
+      permissionOverlay.classList.add('hidden');
+      loadingEl.classList.add('hidden');
+      updateGestureHint('👋 حرّك يدك');
+    } catch(err) {
+      loadingEl.classList.add('hidden');
+      alert('تعذر الوصول للكاميرا: '+err.message);
+    }
+  }
+
+  function stopCamera() {
+    isRunning=false;
+    if (camera) camera.stop();
+    if (video.srcObject) { video.srcObject.getTracks().forEach(t=>t.stop()); video.srcObject=null; }
+    statusDot.classList.add('off'); statusText.textContent='متوقف';
+    document.getElementById('btn-start-stop').textContent='▶️';
+  }
+
+  // ---------- UI Events ----------
+  startBtn.addEventListener('click', async ()=>{ await initHands(); await startCamera(); });
+  document.getElementById('btn-start-stop').addEventListener('click', async ()=>{
+    if (isRunning) stopCamera();
+    else { if (!hands) await initHands(); await startCamera(); }
+  });
+  document.getElementById('btn-flip').addEventListener('click', async ()=>{
+    facingMode = facingMode==='user'?'environment':'user';
+    if (isRunning) { stopCamera(); await startCamera(); }
+  });
+  document.getElementById('btn-clear').addEventListener('click', clearDrawing);
+  document.getElementById('btn-fullscreen').addEventListener('click', ()=>{
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.()||document.documentElement.webkitRequestFullscreen?.();
+    else document.exitFullscreen?.()||document.webkitExitFullscreen?.();
+  });
+  document.getElementById('btn-particles').addEventListener('click', function(){
+    particlesEnabled=!particlesEnabled; this.classList.toggle('active', particlesEnabled);
+    if (!particlesEnabled) particles=[];
+  });
+  document.getElementById('btn-particles').classList.add('active');
+  document.getElementById('btn-skeleton').addEventListener('click', function(){
+    showSkeleton=!showSkeleton; this.classList.toggle('active', showSkeleton);
+  });
+  document.querySelectorAll('.color-swatch').forEach(s=>{
+    s.addEventListener('click', ()=>{
+      document.querySelectorAll('.color-swatch').forEach(c=>c.classList.remove('active'));
+      s.classList.add('active'); currentColor=s.dataset.color;
+    });
+  });
+  document.getElementById('brush-size').addEventListener('input', e=>{ brushSize=parseInt(e.target.value,10); });
+  document.getElementById('ball-size').addEventListener('input', e=>{ ballBaseSize=parseInt(e.target.value,10); });
+  document.querySelectorAll('.shape-btn').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      document.querySelectorAll('.shape-btn').forEach(x=>x.classList.remove('active'));
+      b.classList.add('active'); currentShape=b.dataset.shape;
+    });
+  });
+  toggleControls.addEventListener('click', ()=>controls.classList.toggle('collapsed'));
+  window.addEventListener('resize', resizeCanvases);
+  window.addEventListener('orientationchange', ()=>setTimeout(resizeCanvases,300));
+  document.addEventListener('touchmove', e=>{ if(!e.target.closest('#controls')) e.preventDefault(); }, {passive:false});
+  resizeCanvases();
+  console.log('%c🌍 Earth Ball Interactive', 'color:#00e5ff;font-size:14px;font-weight:bold');
+</script>
+</body>
+</html>
